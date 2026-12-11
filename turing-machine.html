@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A Turing Machine Checks Parentheses</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;background:#fff;color:#111;margin:0;padding:16px;line-height:1.45}
+main{max-width:34rem;margin:0 auto}
+a{color:#1a4f8b}
+.back{font-size:.9rem;text-decoration:none}
+h1{font-size:1.45rem;margin:.6rem 0 .2rem}
+.sub{color:#555;margin:0 0 1rem}
+h2{font-size:1rem;margin:1.4rem 0 .4rem}
+.presets{display:flex;flex-wrap:wrap;gap:.4rem;margin:.3rem 0 1rem}
+button{font:inherit;border:1.5px solid #111;background:#fff;color:#111;border-radius:8px;padding:.5rem .8rem;cursor:pointer;min-height:44px}
+button:disabled{opacity:.4;cursor:default}
+.presets button{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:1.05rem;min-width:3.4rem}
+.presets button[aria-pressed=true]{background:#111;color:#fff}
+.controls{display:flex;gap:.5rem;margin:1rem 0}
+.controls .main{background:#111;color:#fff;flex:1;font-weight:700;font-size:1.05rem}
+.tape{display:flex;justify-content:center;margin:.4rem 0 0}
+.cell{width:2.5rem;height:2.5rem;border:1.5px solid #111;margin-left:-1.5px;display:flex;align-items:center;justify-content:center;font:1.3rem ui-monospace,Menlo,Consolas,monospace;background:#fff}
+.cell.read{background:#e4e4e4;border-width:3px;z-index:1}
+.cell.x{color:#555;font-weight:700}
+.cell.flash{animation:flash .5s}
+@keyframes flash{from{background:#111;color:#fff}to{}}
+.heads{display:flex;justify-content:center;height:2.2rem}
+.heads span{width:2.5rem;margin-left:-1.5px;text-align:center;font-size:.75rem;color:#555;line-height:1.1}
+.heads span b{display:block;font-size:1rem;color:#111}
+.now{border:1.5px solid #111;border-radius:10px;padding:.7rem .9rem;margin-top:.4rem}
+.now p{margin:.15rem 0}
+.now .k{color:#555}
+.verdict{font-weight:700;font-size:1.15rem;margin:.6rem 0 0;min-height:1.6rem}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+caption{text-align:left;font-weight:700;padding:.5rem 0 .25rem}
+td{border:1px solid #999;padding:.35rem .5rem;vertical-align:top}
+td:first-child{width:3.2rem;text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace}
+tr.on td{background:#e4e4e4;border:2.5px solid #111;font-weight:600}
+ul{padding-left:1.2rem;margin:.3rem 0}
+li{margin:.3rem 0}
+.count{color:#555;font-size:.9rem;margin:.3rem 0 0;text-align:center}
+@media (prefers-reduced-motion:reduce){.cell.flash{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="index.html">&larr; All demos</a>
+<h1>A Turing Machine Checks Parentheses</h1>
+<p class="sub">About a minute. Press <b>Step</b> and watch what the machine reads, what it writes, and what it does next.</p>
+
+<p>The machine below has a tape, a head that reads one square at a time, three states, and ten rules. Its job is to decide whether every open parenthesis has a close. It works by crossing off one matched pair at a time.</p>
+
+<h2>Choose an input</h2>
+<div class="presets" id="presets"></div>
+
+<div class="tape" id="tape" aria-hidden="true"></div>
+<div class="heads" id="heads" aria-hidden="true"></div>
+<p class="count" id="count"></p>
+
+<div class="now" aria-live="polite">
+<p><span class="k">The machine is</span> <b id="state"></b>.</p>
+<p><span class="k">The head sees</span> <b id="sees"></b>.</p>
+<p id="rule"></p>
+<p class="verdict" id="verdict"></p>
+</div>
+
+<div class="controls">
+<button class="main" id="step" type="button">Step</button>
+<button id="runb" type="button">Run</button>
+<button id="reset" type="button">Start over</button>
+</div>
+
+<h2>The rules</h2>
+<p>These ten rules are the whole machine. The rule it is about to follow is outlined.</p>
+<div id="rules"></div>
+
+<h2>What to notice</h2>
+<ul>
+<li>The machine never counts. It only crosses off one close and one open at a time, and the tape remembers which ones are done.</li>
+<li>Its state is its place in the job: looking for a close, going back for its open, or checking that nothing is left.</li>
+<li>It goes back and rewrites squares it has already passed. A turnstile cannot do that, and a machine with a stack can reach only its top note.</li>
+<li>Try <code>(()</code> and <code>())</code>. Both are unbalanced, and the machine finds out in two different ways.</li>
+</ul>
+<p class="sub">From Chapter 2 of <i>AI in Everyday Language</i>, "The Paper Machine" and "Memory".</p>
+</main>
+<script>
+var RULES = {"looking for a close|(": {"write": "(", "move": 1, "words": "If you see \"(\", leave it and move right.", "next": "looking for a close"}, "looking for a close|X": {"write": "X", "move": 1, "words": "If you see X, leave it and move right.", "next": "looking for a close"}, "looking for a close|)": {"write": "X", "move": -1, "words": "If you see \")\", cross it off (write X), move left, and go back for its open.", "next": "going back for its open"}, "looking for a close| ": {"write": " ", "move": -1, "words": "If you see a blank, there are no closes left. Move left and check that nothing is left.", "next": "checking nothing is left"}, "going back for its open|X": {"write": "X", "move": -1, "words": "If you see X, leave it and move left.", "next": "going back for its open"}, "going back for its open|(": {"write": "X", "move": 1, "words": "If you see \"(\", cross it off (write X), move right, and look for the next close.", "next": "looking for a close"}, "going back for its open| ": {"write": " ", "move": 0, "words": "If you see a blank, stop. That close had no open. Not balanced.", "verdict": "Not balanced"}, "checking nothing is left|X": {"write": "X", "move": -1, "words": "If you see X, leave it and move left.", "next": "checking nothing is left"}, "checking nothing is left|(": {"write": "(", "move": 0, "words": "If you see \"(\", stop. That open was never closed. Not balanced.", "verdict": "Not balanced"}, "checking nothing is left| ": {"write": " ", "move": 0, "words": "If you see a blank, stop. Every pair is crossed off. Balanced.", "verdict": "Balanced"}};
+var STATES = ["looking for a close", "going back for its open", "checking nothing is left"];
+var PRESETS = ["()", "(())", "((()))", "(()", "())"];
+var BLANK = " ";
+var tape, head, state, steps, verdict, input, timer = null, lastWrite = null;
+
+function show(c){ return c === BLANK ? "a blank square" : (c === "X" ? "X (crossed off)" : '"' + c + '"'); }
+function rule(){ return RULES[state + "|" + (tape[head] === undefined ? BLANK : tape[head])]; }
+function seen(){ return tape[head] === undefined ? BLANK : tape[head]; }
+
+function load(s){
+  stop(); input = s; tape = {}; for (var i = 0; i < s.length; i++) tape[i] = s[i];
+  head = 0; state = STATES[0]; steps = 0; verdict = null; lastWrite = null; draw();
+}
+function step(){
+  if (verdict) return;
+  var r = rule(); lastWrite = (r.write !== seen()) ? head : null;
+  tape[head] = r.write; steps++;
+  if (r.verdict) { verdict = r.verdict; stop(); } else { head += r.move; state = r.next; }
+  draw();
+}
+function stop(){ if (timer) { clearInterval(timer); timer = null; } var b = document.getElementById("runb"); if (b) b.textContent = "Run"; }
+function runToggle(){
+  if (timer) { stop(); return; }
+  if (verdict) load(input);
+  document.getElementById("runb").textContent = "Pause";
+  timer = setInterval(step, 800);
+}
+function draw(){
+  var lo = -1, hi = input.length, t = document.getElementById("tape"), h = document.getElementById("heads");
+  t.innerHTML = ""; h.innerHTML = "";
+  for (var i = lo; i <= hi; i++) {
+    var c = tape[i] === undefined ? BLANK : tape[i], d = document.createElement("div");
+    d.className = "cell" + (i === head ? " read" : "") + (c === "X" ? " x" : "") + (i === lastWrite ? " flash" : "");
+    d.textContent = c === BLANK ? "" : c; t.appendChild(d);
+    var s = document.createElement("span"); if (i === head) s.innerHTML = "<b>&#9650;</b>head"; h.appendChild(s);
+  }
+  document.getElementById("count").textContent = "Input " + input + " · " + (steps === 1 ? "1 step" : steps + " steps") + " so far";
+  document.getElementById("state").textContent = state;
+  document.getElementById("sees").textContent = show(seen());
+  var r = rule();
+  document.getElementById("rule").innerHTML = verdict ? '<span class="k">Last rule:</span> ' + r.words : '<span class="k">Next rule:</span> ' + r.words;
+  document.getElementById("verdict").textContent = verdict ? "The machine has stopped. " + verdict + "." : "";
+  document.getElementById("step").disabled = !!verdict;
+  var key = state + "|" + seen();
+  document.querySelectorAll("#rules tr").forEach(function(tr){ tr.className = tr.dataset.key === key ? "on" : ""; });
+  document.querySelectorAll("#presets button").forEach(function(b){ b.setAttribute("aria-pressed", b.dataset.s === input ? "true" : "false"); });
+}
+(function init(){
+  var p = document.getElementById("presets");
+  PRESETS.forEach(function(s){ var b = document.createElement("button"); b.type = "button"; b.textContent = s; b.dataset.s = s;
+    b.setAttribute("aria-label", "Use the input " + s); b.onclick = function(){ load(s); }; p.appendChild(b); });
+  var box = document.getElementById("rules");
+  STATES.forEach(function(st){
+    var tb = document.createElement("table"), cap = document.createElement("caption"); cap.textContent = "While " + st; tb.appendChild(cap);
+    Object.keys(RULES).forEach(function(k){ if (k.split("|")[0] !== st) return;
+      var sym = k.split("|")[1], tr = document.createElement("tr"); tr.dataset.key = k;
+      var a = document.createElement("td"); a.textContent = sym === BLANK ? "blank" : sym;
+      var b = document.createElement("td"); b.textContent = RULES[k].words; tr.appendChild(a); tr.appendChild(b); tb.appendChild(tr); });
+    box.appendChild(tb); });
+  document.getElementById("step").onclick = function(){ stop(); step(); };
+  document.getElementById("runb").onclick = runToggle;
+  document.getElementById("reset").onclick = function(){ load(input); };
+  load(PRESETS[0]);
+})();
+</script>
+</body>
+</html>
